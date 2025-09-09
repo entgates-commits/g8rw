@@ -1,0 +1,55 @@
+import os
+import requests
+from bs4 import BeautifulSoup
+import time
+
+WEBHOOK_URL = os.getenv("https://discord.com/api/webhooks/1414766334599889038/4k2XNP-NoH5WJ5-7eBtgBVHpxYESuiPOm-pZTj8jBWWwaJpYU5iMeuDZrnTMeF8aQRyV")
+PRODUCT_URL = "https://www.saksoff5th.com/product/prada-men-s-america-s-cup-bike-sneakers-0400012659414.html"
+CHECK_INTERVAL = int(os.getenv("CHECK_INTERVAL", 600))
+HEADERS = {"User-Agent": "Mozilla/5.0"}
+
+last_price = None
+
+def fetch_price():
+    try:
+        response = requests.get(PRODUCT_URL, headers=HEADERS, timeout=10)
+        response.raise_for_status()
+    except requests.RequestException as e:
+        print(f"Error fetching product page: {e}")
+        return None
+
+    soup = BeautifulSoup(response.text, "html.parser")
+    price_tag = soup.select_one(".ProductPrice-final") or soup.select_one(".price")
+
+    if price_tag:
+        return price_tag.get_text(strip=True)
+    else:
+        print("Price element not found.")
+        return None
+
+def send_notification(price):
+    payload = {
+        "content": f"🛍 Price Update Detected!\nProduct: Prada America’s Cup Bike Sneakers\nCurrent Price: {price}\n{PRODUCT_URL}"
+    }
+    try:
+        resp = requests.post(WEBHOOK_URL, json=payload)
+        resp.raise_for_status()
+        print(f"Notification sent: {price}")
+    except requests.RequestException as e:
+        print(f"Failed to send Discord alert: {e}")
+
+def main():
+    global last_price
+    print("Starting price tracking script...")
+    while True:
+        current_price = fetch_price()
+        print(f"Fetched price: {current_price} (Last: {last_price})")
+
+        if current_price and current_price != last_price:
+            last_price = current_price
+            send_notification(current_price)
+
+        time.sleep(CHECK_INTERVAL)
+
+if __name__ == "__main__":
+    main()
